@@ -69,7 +69,7 @@ class Governor:
         f_ref = self.setpoint_hz - (self.droop * self.f_nom * p_load_pu)
         error = f_ref - actual_freq
         self.integral += error * dt
-        self.integral = max(0.0, min(1.5 / max(self.ki, 0.01), self.integral))
+        self.integral = max(-0.5, min(1.5 / max(self.ki, 0.01), self.integral))
 
         output = self.kp * error + self.ki * self.integral + p_load_pu
         self.throttle = max(0.0, min(1.2, output))
@@ -155,8 +155,16 @@ class Generator:
         p_pu = demand_kw / self.rated_kw
         q_pu = demand_kvar / self.rated_kw
 
+        # 1. Governor -> Torsi Mekanik -> Frekuensi (Swing Equation + Damping/Gesekan)
         p_mech_pu = self.governor.update(self.frequency_hz, p_pu, dt)
-        df_dt = ((p_mech_pu - p_pu) / max(0.5, 2.0 * self.inertia_sec)) * self.rated_freq
+        
+        # Damping/rugi-rugi mekanik agar frekuensi bisa turun saat throttle 0 (no-load)
+        friction_pu = 0.08 * (self.frequency_hz / self.rated_freq)
+        
+        # Jika error negatif (mau melambat), kurangi juga gaya dorong secara proporsional
+        net_torque_pu = p_mech_pu - p_pu - friction_pu
+        df_dt = (net_torque_pu / max(0.5, 2.0 * self.inertia_sec)) * self.rated_freq
+        
         self.frequency_hz += df_dt * dt
         self.frequency_hz = max(0.0, min(self.rated_freq * 1.25, self.frequency_hz))
 

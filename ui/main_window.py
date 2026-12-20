@@ -80,10 +80,10 @@ class MainWindow(QMainWindow):
         # Governor Speed/Freq Setpoint Slider (58.0 - 62.0 Hz)
         lbl_gov = QLabel(f"Governor: {gen.governor.setpoint_hz:.2f} Hz")
         sld_gov = QSlider(Qt.Horizontal)
-        sld_gov.setRange(580, 620)
-        sld_gov.setValue(600)
-        sld_gov.valueChanged.connect(lambda v: (setattr(gen.governor, "setpoint_hz", v / 10.0),
-                                                lbl_gov.setText(f"Governor: {v / 10.0:.2f} Hz")))
+        sld_gov.setRange(5800, 6200)
+        sld_gov.setValue(6000)
+        sld_gov.valueChanged.connect(lambda v: (setattr(gen.governor, "setpoint_hz", v / 100.0),
+                                                lbl_gov.setText(f"Governor: {v / 100.0:.2f} Hz")))
         grid.addWidget(lbl_gov, 1, 0)
         grid.addWidget(sld_gov, 1, 1)
 
