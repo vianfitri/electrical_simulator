@@ -5,10 +5,12 @@ from components.feeder import Feeder
 from components.electrical_load import Load
 from config.equipment_config import DEFAULT_GENERATORS, DEFAULT_FEEDERS
 from config.system_config import SYNC_TOLERANCE, BUSBAR_LIVE_THRESHOLD_V
+from core.event_manager import EventManager
 
 
 class MarinePowerSystem:
-    def __init__(self):
+    def __init__(self, event_manager: EventManager | None = None):
+        self.events = event_manager or EventManager()
         g1_cfg, g2_cfg = DEFAULT_GENERATORS[0], DEFAULT_GENERATORS[1]
 
         self.gen1 = Generator(**g1_cfg)
@@ -29,6 +31,9 @@ class MarinePowerSystem:
         self.sync_df = 0.0
         self.sync_angle_deg = 0.0
         self.sync_target = self.gen2.name
+
+        self._prev_overload = False
+        self.events.info("SYS", "Marine Power System initialized.")
 
     def get_sync_status(self, gen: Generator) -> tuple[float, float, float, bool]:
         if self.busbar.voltage_v < BUSBAR_LIVE_THRESHOLD_V:
@@ -53,17 +58,26 @@ class MarinePowerSystem:
         cb = self.gen1_cb if gen_index == 1 else self.gen2_cb
 
         if not gen.is_running:
-            return False, f"{gen.name} belum menyala."
+            msg = f"{gen.name} belum menyala."
+            self.events.warning(cb.name, msg)
+            return False, msg
 
         if self.busbar.voltage_v < BUSBAR_LIVE_THRESHOLD_V:
             cb.close()
-            return True, f"{cb.name} CLOSED (Dead Bus)."
+            msg = f"{cb.name} CLOSED (Dead Bus)."
+            self.events.info(cb.name, msg)
+            return True, msg
 
         dv, df, ang, is_ok = self.get_sync_status(gen)
         if is_ok:
             cb.close()
-            return True, f"{cb.name} SYNCHRONIZED & CLOSED!"
-        return False, f"SYNC FAIL! dV={dv:+.1f}V, dF={df:+.2f}Hz, Ang={ang:+.1f}°"
+            msg = f"{cb.name} SYNCHRONIZED & CLOSED (dV={dv:+.1f}V, dF={df:+.2f}Hz, Ang={ang:+.1f}°)"
+            self.events.info(cb.name, msg)
+            return True, msg
+
+        msg = f"SYNC FAIL! dV={dv:+.1f}V, dF={df:+.2f}Hz, Ang={ang:+.1f}°"
+        self.events.info(cb.name, msg)
+        return False, msg
 
     def step(self, dt: float):
         total_kw = 0.0
@@ -140,3 +154,15 @@ class MarinePowerSystem:
             self.sync_dv = 0.0
             self.sync_df = 0.0
             self.sync_angle_deg = 0.0
+
+        # Deteksi alarm overload busbar terhadap kapasitas generator online
+        online_cap = (
+            (self.gen1.rated_kw if g1_on else 0.0)
+            + (self.gen2.rated_kw if g2_on else 0.0)
+        )
+        is_overload = online_cap > 0.0 and total_kw > (0.95 * online_cap)
+        if is_overload and not self._prev_overload:
+            self.events.alarm("MSB-440V", f"Busbar high load: {total_kw:.0f} / {online_cap:.0f} kW")
+        elif not is_overload and self._prev_overload:
+            self.events.info("MSB-440V", "Busbar load returned to normal.")
+        self._prev_overload = is_overload

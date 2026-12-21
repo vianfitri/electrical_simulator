@@ -8,6 +8,7 @@ from core import MarinePowerSystem
 from diagrams.single_line_diagram import SingleLineDiagramWidget
 from ui.generator_panel import GeneratorPanel
 from ui.switchboard_panel import SynchroscopeWidget
+from ui.alarm_panel import AlarmPanel
 
 
 class MainWindow(QMainWindow):
@@ -60,6 +61,9 @@ class MainWindow(QMainWindow):
             load_layout.addWidget(btn)
         main_layout.addWidget(load_box)
 
+        self.alarm_panel = AlarmPanel(self.sim.events)
+        main_layout.addWidget(self.alarm_panel)
+
         self.lbl_status = QLabel("Ready. Start DG-1 dan close GCB-1 untuk Dead-Bus Energize.")
         self.lbl_status.setStyleSheet("color: #f1c40f; padding: 4px; font-weight: bold;")
         main_layout.addWidget(self.lbl_status)
@@ -69,6 +73,7 @@ class MainWindow(QMainWindow):
         if cb.is_closed:
             cb.open()
             btn.setText(f"Close {cb.name}")
+            self.sim.events.info(cb.name, f"{cb.name} OPENED by operator.")
             self.lbl_status.setText(f"{cb.name} OPENED.")
         else:
             ok, msg = self.sim.try_close_gcb(idx)
