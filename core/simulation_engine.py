@@ -3,6 +3,7 @@ from components.circuit_breaker import CircuitBreaker
 from components.busbar import Busbar
 from components.feeder import Feeder
 from components.electrical_load import Load
+from components.protection_relay import ProtectionRelay
 from config.equipment_config import DEFAULT_GENERATORS, DEFAULT_FEEDERS
 from config.system_config import SYNC_TOLERANCE, BUSBAR_LIVE_THRESHOLD_V
 from core.event_manager import EventManager
@@ -15,9 +16,11 @@ class MarinePowerSystem:
 
         self.gen1 = Generator(**g1_cfg)
         self.gen1_cb = CircuitBreaker("GCB-1")
+        self.gen1_relay = ProtectionRelay("REL-DG1")
 
         self.gen2 = Generator(**g2_cfg)
         self.gen2_cb = CircuitBreaker("GCB-2")
+        self.gen2_relay = ProtectionRelay("REL-DG2")
 
         self.busbar = Busbar("MSB-440V")
 
@@ -52,6 +55,14 @@ class MarinePowerSystem:
             and abs(ang) <= SYNC_TOLERANCE["max_angle_deg"]
         )
         return dv, df, ang, is_ok
+
+    def reset_gcb_trip(self, gen_index: int):
+        cb = self.gen1_cb if gen_index == 1 else self.gen2_cb
+        relay = self.gen1_relay if gen_index == 1 else self.gen2_relay
+        if cb.is_tripped:
+            cb.reset()
+            relay.reset()
+            self.events.info(cb.name, f"{cb.name} trip reset by operator.")
 
     def try_close_gcb(self, gen_index: int) -> tuple[bool, str]:
         gen = self.gen1 if gen_index == 1 else self.gen2
@@ -166,3 +177,13 @@ class MarinePowerSystem:
         elif not is_overload and self._prev_overload:
             self.events.info("MSB-440V", "Busbar load returned to normal.")
         self._prev_overload = is_overload
+
+        # 4. Evaluasi relay proteksi (Overload & Reverse Power)
+        for gen, cb, relay in (
+            (self.gen1, self.gen1_cb, self.gen1_relay),
+            (self.gen2, self.gen2_cb, self.gen2_relay),
+        ):
+            reason = relay.evaluate(gen.active_kw, gen.rated_kw, cb.is_closed, dt)
+            if reason:
+                cb.trip()
+                self.events.trip(cb.name, f"{cb.name} TRIPPED: {reason}")

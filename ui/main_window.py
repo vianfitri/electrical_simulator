@@ -44,6 +44,7 @@ class MainWindow(QMainWindow):
         mid_layout = QHBoxLayout()
         self.gen1_panel = GeneratorPanel(1, self.sim.gen1, self.sim.gen1_cb)
         self.gen1_panel.gcb_clicked.connect(self._handle_gcb)
+        self.gen1_panel.reset_trip_clicked.connect(self.sim.reset_gcb_trip)
         mid_layout.addWidget(self.gen1_panel)
 
         self.sync_widget = SynchroscopeWidget()
@@ -51,6 +52,7 @@ class MainWindow(QMainWindow):
 
         self.gen2_panel = GeneratorPanel(2, self.sim.gen2, self.sim.gen2_cb)
         self.gen2_panel.gcb_clicked.connect(self._handle_gcb)
+        self.gen2_panel.reset_trip_clicked.connect(self.sim.reset_gcb_trip)
         mid_layout.addWidget(self.gen2_panel)
         main_layout.addLayout(mid_layout)
 
@@ -101,6 +103,8 @@ class MainWindow(QMainWindow):
     def _on_tick(self):
         self.sim.step(self.dt)
         self.sld.update()
+        self.gen1_panel.update_telemetry()
+        self.gen2_panel.update_telemetry()
 
         target = self.sim.gen2 if self.sim.sync_target == "DG-2" else self.sim.gen1
         dv, df, ang, ok = self.sim.get_sync_status(target)

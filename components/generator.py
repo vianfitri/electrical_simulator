@@ -45,6 +45,13 @@ class Generator:
         apparent_kva = math.hypot(self.active_kw, self.reactive_kvar)
         return (apparent_kva * 1000.0) / (math.sqrt(3) * self.voltage_v)
 
+    @property
+    def power_factor(self) -> float:
+        apparent_kva = math.hypot(self.active_kw, self.reactive_kvar)
+        if apparent_kva < 1e-3:
+            return 1.0
+        return max(-1.0, min(1.0, self.active_kw / apparent_kva))
+
     def update_angle(self, dt: float):
         if self.is_running:
             self.phase_angle_deg = (self.phase_angle_deg + self.frequency_hz * 360.0 * dt) % 360.0
