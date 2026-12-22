@@ -9,6 +9,7 @@ from diagrams.single_line_diagram import SingleLineDiagramWidget
 from ui.generator_panel import GeneratorPanel
 from ui.switchboard_panel import SynchroscopeWidget
 from ui.alarm_panel import AlarmPanel
+from ui.instrument_panel import InstrumentPanel
 
 
 class MainWindow(QMainWindow):
@@ -63,8 +64,12 @@ class MainWindow(QMainWindow):
             load_layout.addWidget(btn)
         main_layout.addWidget(load_box)
 
+        bottom_layout = QHBoxLayout()
         self.alarm_panel = AlarmPanel(self.sim.events)
-        main_layout.addWidget(self.alarm_panel)
+        self.instrument_panel = InstrumentPanel(self.sim.net)
+        bottom_layout.addWidget(self.alarm_panel, stretch=2)
+        bottom_layout.addWidget(self.instrument_panel, stretch=1)
+        main_layout.addLayout(bottom_layout)
 
         self.lbl_status = QLabel("Ready. Start DG-1 dan close GCB-1 untuk Dead-Bus Energize.")
         self.lbl_status.setStyleSheet("color: #f1c40f; padding: 4px; font-weight: bold;")
@@ -103,6 +108,7 @@ class MainWindow(QMainWindow):
     def _on_tick(self):
         self.sim.step(self.dt)
         self.sld.update()
+        self.instrument_panel.update_reading()
         self.gen1_panel.update_telemetry()
         self.gen2_panel.update_telemetry()
 
