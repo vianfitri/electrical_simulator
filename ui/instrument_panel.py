@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 
 from core.electrical_network import ElectricalNetwork, Node, Terminal
 from instruments.multimeter import DigitalMultimeter, MeterMode
+from instruments.clamp_meter import ClampMeter
 
 
 class InstrumentPanel(QGroupBox):
@@ -14,6 +15,8 @@ class InstrumentPanel(QGroupBox):
         super().__init__("Digital Multimeter (Node / Terminal Probe)", parent)
         self.net = network
         self.meter = DigitalMultimeter(network)
+        self.clamp_meter = ClampMeter(network)
+
         # Terminal referensi virtual 0V (Ground/Neutral) untuk memudahkan pengukuran line-to-ground
         self._gnd_terminal = Terminal(name="GND (0V REF)", owner_name="SYS", node=Node(name="GND", voltage_v=0.0))
 
@@ -78,6 +81,28 @@ class InstrumentPanel(QGroupBox):
         grid.addWidget(self.cmb_blk, 1, 1)
         root.addLayout(grid)
 
+        # --- Bagian Clamp Meter ---
+        clamp_title = QLabel("Clamp Meter (Wire Current)")
+        clamp_title.setStyleSheet("color: #38bdf8; font-weight: bold; margin-top: 6px;")
+        root.addWidget(clamp_title)
+
+        clamp_row = QHBoxLayout()
+        self.cmb_wire = QComboBox()
+        self.cmb_wire.currentTextChanged.connect(self._apply_clamp)
+        self.lbl_clamp_val = QLabel("0.0 A")
+        self.lbl_clamp_val.setFont(QFont("Consolas", 13, QFont.Bold))
+        self.lbl_clamp_val.setStyleSheet("color: #facc15; min-width: 90px;")
+        self.lbl_clamp_val.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+
+        clamp_row.addWidget(self.cmb_wire, stretch=1)
+        clamp_row.addWidget(self.lbl_clamp_val)
+        root.addLayout(clamp_row)
+
+        self.lbl_clamp_note = QLabel("Select a wire to clamp")
+        self.lbl_clamp_note.setFont(QFont("Segoe UI", 8))
+        self.lbl_clamp_note.setStyleSheet("color: #7f91a4;")
+        root.addWidget(self.lbl_clamp_note)
+
     def refresh_terminals(self):
         term_names = sorted(self.net.terminals.keys())
         self.cmb_red.blockSignals(True)
@@ -100,6 +125,15 @@ class InstrumentPanel(QGroupBox):
         self.cmb_blk.blockSignals(False)
         self._apply_probes()
 
+        wire_names = [w.name for w in self.net.wires]
+        self.cmb_wire.blockSignals(True)
+        self.cmb_wire.clear()
+        self.cmb_wire.addItems(wire_names)
+        if wire_names:
+            self.cmb_wire.setCurrentText(wire_names[0])
+        self.cmb_wire.blockSignals(False)
+        self._apply_clamp()
+
     def _select_mode(self, mode: MeterMode):
         self.meter.set_mode(mode)
         for m, btn in self._mode_btns.items():
@@ -117,6 +151,10 @@ class InstrumentPanel(QGroupBox):
         self.meter.set_probes(red, blk)
         self.update_reading()
 
+    def _apply_clamp(self):
+        self.clamp_meter.clamp_wire_by_name(self.cmb_wire.currentText())
+        self.update_reading()
+
     def update_reading(self):
         reading = self.meter.measure()
         self.lbl_value.setText(reading.display_text)
@@ -129,3 +167,13 @@ class InstrumentPanel(QGroupBox):
         else:
             color = "#2dd4bf"
         self.lbl_value.setStyleSheet(f"color: {color};")
+
+        c_reading = self.clamp_meter.measure()
+        self.lbl_clamp_val.setText(c_reading.display_text)
+        self.lbl_clamp_note.setText(c_reading.note)
+        if c_reading.is_broken:
+            self.lbl_clamp_val.setStyleSheet("color: #e74c3c; min-width: 90px;")
+        elif c_reading.current_amp > 0.1:
+            self.lbl_clamp_val.setStyleSheet("color: #facc15; min-width: 90px;")
+        else:
+            self.lbl_clamp_val.setStyleSheet("color: #2dd4bf; min-width: 90px;")
